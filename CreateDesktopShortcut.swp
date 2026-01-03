@@ -1,0 +1,184 @@
+'******************************************************************************
+' Macro Name: CreateDesktopShortcut
+' Description: Creates a desktop shortcut for the current SolidWorks document
+'              with the name format: "filename - description"
+'              where description is read from the part's Description property
+' Author: Generated for SolidWorks 2024
+' Date: 2024
+'******************************************************************************
+
+Dim swApp As Object
+Dim swModel As Object
+Dim swModelDoc As Object
+Dim swModelDocExt As Object
+Dim swCustPropMgr As Object
+
+Sub main()
+    ' Get the SolidWorks application
+    Set swApp = Application.SldWorks
+    
+    ' Get the active document
+    Set swModel = swApp.ActiveDoc
+    
+    ' Check if a document is open
+    If swModel Is Nothing Then
+        MsgBox "Please open a part, assembly, or drawing first.", vbExclamation, "No Document Open"
+        Exit Sub
+    End If
+    
+    ' Get the model document
+    Set swModelDoc = swModel
+    
+    ' Get the file path
+    Dim filePath As String
+    filePath = swModelDoc.GetPathName
+    
+    ' Check if file is saved
+    If filePath = "" Then
+        MsgBox "Please save the document before creating a shortcut.", vbExclamation, "Document Not Saved"
+        Exit Sub
+    End If
+    
+    ' Get the filename without extension
+    Dim fileName As String
+    Dim fso As Object
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    fileName = fso.GetBaseName(filePath)
+    
+    ' Get the Description property
+    Dim description As String
+    description = GetDescriptionProperty(swModelDoc)
+    
+    ' Debug: Show what description was found
+    ' MsgBox "Description found: '" & description & "'"
+    
+    ' Create shortcut name: "filename - description"
+    Dim shortcutName As String
+    If description <> "" And Trim(description) <> "" Then
+        shortcutName = fileName & " - " & Trim(description)
+    Else
+        shortcutName = fileName
+    End If
+    
+    ' Get desktop path
+    Dim desktopPath As String
+    desktopPath = CreateObject("WScript.Shell").SpecialFolders("Desktop")
+    
+    ' Create the shortcut
+    Dim shortcutPath As String
+    shortcutPath = desktopPath & "\" & shortcutName & ".lnk"
+    
+    ' Create shortcut using WScript.Shell
+    Dim shell As Object
+    Set shell = CreateObject("WScript.Shell")
+    Dim shortcut As Object
+    Set shortcut = shell.CreateShortcut(shortcutPath)
+    
+    ' Set shortcut target to SolidWorks executable with file path
+    Dim swExePath As String
+    swExePath = swApp.GetExecutablePath
+    
+    ' Set the target to open the file in SolidWorks
+    shortcut.TargetPath = swExePath
+    
+    ' Set arguments - file path should be quoted if it contains spaces
+    ' SolidWorks will open the file when passed as an argument
+    shortcut.Arguments = """" & filePath & """"
+    
+    ' Set working directory to the file's folder (not SolidWorks installation folder)
+    shortcut.WorkingDirectory = fso.GetParentFolderName(filePath)
+    
+    ' Set the shortcut description
+    shortcut.Description = "Open " & fileName & " in SolidWorks"
+    
+    ' Save the shortcut
+    shortcut.Save
+    
+    MsgBox "Shortcut created successfully!" & vbCrLf & vbCrLf & _
+           "Name: " & shortcutName & vbCrLf & _
+           "Location: " & desktopPath, vbInformation, "Shortcut Created"
+    
+    ' Clean up
+    Set shortcut = Nothing
+    Set shell = Nothing
+    Set fso = Nothing
+    Set swModelDoc = Nothing
+    Set swModel = Nothing
+    Set swApp = Nothing
+End Sub
+
+Function GetDescriptionProperty(modelDoc As Object) As String
+    ' Initialize return value
+    GetDescriptionProperty = ""
+    
+    ' Get the extension manager
+    Dim swModelDocExt As Object
+    Set swModelDocExt = modelDoc.Extension
+    
+    ' Get the custom property manager (empty string = file-level properties)
+    Dim swCustPropMgr As Object
+    Set swCustPropMgr = swModelDocExt.CustomPropertyManager("")
+    
+    ' Try to get the Description property
+    Dim propValue As String
+    Dim propResolvedValue As String
+    Dim wasResolved As Boolean
+    Dim retVal As Long
+    
+    ' Try "Description" (case-sensitive first)
+    retVal = swCustPropMgr.Get5("Description", False, propValue, propResolvedValue, wasResolved)
+    
+    If retVal = 0 And wasResolved And Trim(propResolvedValue) <> "" Then
+        GetDescriptionProperty = Trim(propResolvedValue)
+        Set swCustPropMgr = Nothing
+        Set swModelDocExt = Nothing
+        Exit Function
+    End If
+    
+    ' Try "DESCRIPTION" (uppercase)
+    retVal = swCustPropMgr.Get5("DESCRIPTION", False, propValue, propResolvedValue, wasResolved)
+    If retVal = 0 And wasResolved And Trim(propResolvedValue) <> "" Then
+        GetDescriptionProperty = Trim(propResolvedValue)
+        Set swCustPropMgr = Nothing
+        Set swModelDocExt = Nothing
+        Exit Function
+    End If
+    
+    ' Try "description" (lowercase)
+    retVal = swCustPropMgr.Get5("description", False, propValue, propResolvedValue, wasResolved)
+    If retVal = 0 And wasResolved And Trim(propResolvedValue) <> "" Then
+        GetDescriptionProperty = Trim(propResolvedValue)
+        Set swCustPropMgr = Nothing
+        Set swModelDocExt = Nothing
+        Exit Function
+    End If
+    
+    ' Try getting all properties and search for Description
+    Dim vPropNames As Variant
+    Dim vPropTypes As Variant
+    Dim vPropValues As Variant
+    Dim vPropResolvedValues As Variant
+    Dim i As Long
+    
+    retVal = swCustPropMgr.GetAll3("", vPropNames, vPropTypes, vPropValues, vPropResolvedValues)
+    
+    If retVal = 0 And IsArray(vPropNames) Then
+        For i = 0 To UBound(vPropNames)
+            If UCase(Trim(vPropNames(i))) = "DESCRIPTION" Then
+                If IsArray(vPropResolvedValues) And i <= UBound(vPropResolvedValues) Then
+                    If Trim(vPropResolvedValues(i)) <> "" Then
+                        GetDescriptionProperty = Trim(vPropResolvedValues(i))
+                        Set swCustPropMgr = Nothing
+                        Set swModelDocExt = Nothing
+                        Exit Function
+                    End If
+                End If
+            End If
+        Next i
+    End If
+    
+    ' Clean up
+    Set swCustPropMgr = Nothing
+    Set swModelDocExt = Nothing
+End Function
+

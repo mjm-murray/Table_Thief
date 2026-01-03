@@ -1,0 +1,17 @@
+import camelot
+import pandas as pd
+
+# Extract all tables from every page
+tables = camelot.read_pdf(
+    "1000 - ISO 16047 - M8x1,25 8_8 - BC93 + P136 (Black)- 8-15-2025.zs2 - Standard.pdf",
+    pages="all",
+    flavor="stream"   # or "lattice" if tables have lines
+)
+
+print("Found", len(tables), "tables")
+
+# Save each table into its own sheet
+with pd.ExcelWriter("output.xlsx") as writer:
+    for i, table in enumerate(tables):
+        sheet_name = f"Table_{i+1}"
+        table.df.to_excel(writer, sheet_name=sheet_name, index=False)
